@@ -1,0 +1,149 @@
+{
+  "settings": {
+    "import/resolver": {
+      "typescript": {}
+    }
+  },
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "project": "./tsconfig.json",
+    "tsconfigRootDir": "./"
+  },
+  "plugins": ["@typescript-eslint", "styled-components-varname", "hooks"],
+  "extends": [
+    "airbnb",
+    "airbnb/hooks",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:@typescript-eslint/eslint-recommended",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:import/typescript",
+    "plugin:jsx-a11y/recommended"
+  ],
+  "root": true,
+  "env": {
+    "node": true,
+    "jest": true
+  },
+  "rules": {
+    "object-curly-spacing": 1,
+    "array-bracket-spacing": 1,
+    "no-console": ["error", { "allow": ["warn", "error"] }],
+    "no-shadow": "off",
+    "no-useless-constructor": "off",
+    "no-underscore-dangle": "off",
+    "class-methods-use-this": "off",
+    "max-classes-per-file": "off",
+    "@typescript-eslint/no-empty-function": "warn",
+    "@typescript-eslint/no-shadow": "warn",
+    "@typescript-eslint/camelcase": "off",
+    "@typescript-eslint/naming-convention": [
+      "error",
+      {
+        "selector": "default",
+        "format": ["camelCase"]
+      },
+      {
+        "selector": "typeAlias",
+        "format": ["PascalCase"]
+      },
+      {
+        "selector": "typeParameter",
+        "format": ["PascalCase"]
+      },
+      {
+        "selector": "interface",
+        "prefix": ["I"], 
+        "format": ["PascalCase"]
+      },
+      {
+        "selector": "class",
+        "format": ["PascalCase"]
+      },
+      {
+        "selector": "function",
+        "format": ["camelCase", "PascalCase"]
+      },
+      {
+        "selector": "variable",
+        "format": ["camelCase", "UPPER_CASE"]
+      },
+      {
+        "selector": "variable",
+        "modifiers": ["const"],
+        "types": ["function"],
+        "format": ["PascalCase", "camelCase"]
+      },
+      {
+        "selector": "parameter",
+        "types": ["function"],
+        "format": ["PascalCase", "camelCase"]
+      },
+      { 
+        "selector": "enum",
+        "format": ["PascalCase", "UPPER_CASE"]
+      },
+      { 
+        "selector": "enumMember",
+        "format": ["UPPER_CASE"]
+      },
+      { 
+        "selector": "property",
+        "format": ["camelCase", "snake_case", "UPPER_CASE"]
+      },
+      {
+        "selector": "property",
+        "format": null,
+        "modifiers": ["requiresQuotes"]
+      }
+    ],
+    "semi": [2, "always"],
+    "import/no-cycle": "off",
+    "import/extensions": "off",
+    "import/no-extraneous-dependencies": [
+      "error",
+      {
+        "devDependencies": true
+      }
+    ],
+    "react/jsx-filename-extension": [2, { "extensions": [".js", ".jsx", ".ts", ".tsx"] }],
+    "import/prefer-default-export": "off",
+    "@typescript-eslint/interface-name-prefix": "off",
+    "@typescript-eslint/ban-ts-ignore": "off",
+    "@typescript-eslint/explicit-function-return-type": "warn",
+    "no-restricted-syntax": ["error", "LabeledStatement", "WithStatement"],
+    "react/react-in-jsx-scope": "off",
+    "react/require-default-props": "off",
+    "react/jsx-props-no-spreading": "off",
+    "react/jsx-pascal-case": [
+      "warning",
+      {
+        "allowNamespace": true
+      }
+    ],
+    "styled-components-varname/varname": [
+      2,
+      {
+        "tagStyle": {
+          "pattern": "^[A-Z][a-z0-9]*[A-Z0-9][a-z0-9]+[A-Za-z0-9]*$"
+        },
+        "extendedStyle": {
+          "pattern": "^[A-Z][a-z0-9]*[A-Z0-9][a-z0-9]+[A-Za-z0-9]*$"
+        }
+      }
+    ],
+    "hooks/sort": [
+      2,
+      {
+        "groups": [
+          "useContext",
+          "useState",
+          "useRef",
+          "useMemo",
+          "useCallback",
+          "useEffect",
+          "useImperativeHandle"
+        ]
+      }
+    ]
+  }
+}

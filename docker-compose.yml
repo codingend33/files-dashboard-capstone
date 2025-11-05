@@ -1,0 +1,103 @@
+services:
+  mysql:
+    image: mysql:8
+    container_name: mysql
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-new_zcc_tracker}
+      MYSQL_USER: ${DB_USERNAME:-testuser}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-testpassword}
+      MYSQL_ROOT_PASSWORD: rootpass
+    ports:
+      - "${DB_PORT:-3307}:3306" # map host port 3307 to container port 3306
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpass"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./backend/db-init:/docker-entrypoint-initdb.d # run initialization SQL scripts on first startup
+
+  # runs database schema migrations and data migration scripts
+  migrator:
+    build: { context: ./backend }
+    env_file: [ .env.docker ]
+    environment:
+      DB_HOST: mysql
+    depends_on:
+      mysql: { condition: service_healthy }
+    command: >
+      sh -lc '
+        set -e;
+        until nc -z mysql 3306; do echo "Waiting mysql:3306..."; sleep 1; done;
+        npx knex --knexfile /app/migrationsKnexfile.cjs migrate:latest &&
+        node dist/etl/migrate-data-to-new.js
+      '
+    restart: "no"
+
+
+  api:
+    build:
+      context: ./backend
+    container_name: api
+    env_file:
+      - .env.docker
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    ports:
+      - "${API_PORT:-3001}:3001"
+    command: node dist/src/main.js
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args: 
+        VITE_API_URL: "http://localhost:${API_PORT:-3001}" # pass API URL to frontend build
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3333}:3333"
+
+  # clears specific database tables and imports extra data from SQL file
+  import_more:
+    image: mysql:8
+    env_file:
+      - .env.docker                
+    depends_on:
+      mysql:
+        condition: service_healthy  
+    volumes:
+      - ./backend/moredata:/moredata:ro
+    command: >
+      sh -lc '
+        set -e;
+        until mysqladmin ping -h mysql -prootpass --silent; do
+          echo "waiting mysql..."; sleep 1;
+        done;
+
+        echo "Clearing target tables...";
+        mysql -h mysql -uroot -prootpass -e "
+          SET FOREIGN_KEY_CHECKS=0;
+          TRUNCATE ${DB_NAME:-new_zcc_tracker}.zcc_secondary_file_xref;
+          TRUNCATE ${DB_NAME:-new_zcc_tracker}.zcc_metadata;
+          TRUNCATE ${DB_NAME:-new_zcc_tracker}.zcc_netapp;
+          TRUNCATE ${DB_NAME:-new_zcc_tracker}.zcc_signature_file;
+          TRUNCATE ${DB_NAME:-new_zcc_tracker}.zcc_file;
+          SET FOREIGN_KEY_CHECKS=1;
+        ";
+        # Import additional SQL data
+        echo "Importing /moredata/moredata.dataonly.sql ...";
+        mysql -h mysql -uroot -prootpass ${DB_NAME:-new_zcc_tracker} < /moredata/moredata.dataonly.sql
+
+        echo "Done."
+      '
+    profiles: ["import"]
+    restart: "no"
+
+
+volumes:
+  db_data:

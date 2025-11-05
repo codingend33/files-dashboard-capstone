@@ -1,0 +1,116 @@
+image: atlassian/default-image:4
+
+definitions:
+  steps:
+    - step: &set-non-prod-tag
+        name: Set tag name
+        runs-on:
+          - "self.hosted"
+          - "linux"
+        script:
+          - IMAGE_TAG=${BITBUCKET_BRANCH}_$(date +%Y-%m-%d)_$BITBUCKET_BUILD_NUMBER
+          - echo ${IMAGE_TAG}
+          - echo "export IMAGE_TAG=${IMAGE_TAG}" >> set-tag.sh
+        artifacts:
+          - set-tag.sh
+        size: 2x
+    - step: &set-prod-tag
+        name: Set tag name
+        runs-on:
+          - "self.hosted"
+          - "linux"
+        script:
+          - echo "export IMAGE_TAG=$BITBUCKET_TAG" >> set-tag.sh
+        artifacts:
+          - set-tag.sh
+        size: 2x
+    - step: &build-and-push-image
+        name: Build and push image
+        runs-on:
+          - "self.hosted"
+          - "linux"
+        script:
+          - source set-tag.sh
+          - IMAGE_NAME=$BASE_IMAGE_NAME:${IMAGE_TAG}
+          - echo $AZURE_ACR_TOKEN_PWD | docker login --username $AZURE_ACR_TOKEN_NAME --password-stdin $AZURE_ACR_REGISTRY
+          - docker pull $AZURE_ACR_REGISTRY/$NODE_BASE_IMAGE
+          - docker tag $AZURE_ACR_REGISTRY/$NODE_BASE_IMAGE $NODE_BASE_IMAGE
+          - docker build . --tag ${IMAGE_NAME} --build-arg DB_CERT_NAME --build-arg DB_CERT
+          - docker save ${IMAGE_NAME} --output "${IMAGE_NAME}.tar"
+          - pipe: snyk/snyk-scan:1.0.2
+            variables:
+              SNYK_TOKEN: $SNYK_TOKEN
+              LANGUAGE: "docker"
+              DONT_BREAK_BUILD: "true"
+              IMAGE_NAME: ${IMAGE_NAME}
+          - pipe: atlassian/azure-acr-push-image:0.3.2
+            variables:
+              AZURE_TOKEN_NAME: "$AZURE_ACR_TOKEN_NAME"
+              AZURE_TOKEN_PWD: "$AZURE_ACR_TOKEN_PWD"
+              AZURE_REGISTRY: "https://$AZURE_ACR_REGISTRY"
+              IMAGE_NAME: $BASE_IMAGE_NAME
+              TAGS: "${IMAGE_TAG}"
+        size: 2x
+        artifacts:
+          - "*.tar"
+    - step: &deploy-image
+        name: Deploy image to kubernetes
+        runs-on:
+          - "self.hosted"
+          - "linux"
+        script:
+          - source set-tag.sh
+          - IMAGE_NAME=$AZURE_ACR_REGISTRY/$BASE_IMAGE_NAME:${IMAGE_TAG}
+          - pipe: atlassian/azure-aks-deploy:1.4.0
+            variables:
+              AZURE_APP_ID: $AZURE_APP_ID
+              AZURE_PASSWORD: $AZURE_PASSWORD
+              AZURE_TENANT_ID: $AZURE_TENANT_ID
+              AZURE_AKS_NAME: $AZURE_AKS_NAME
+              AZURE_RESOURCE_GROUP: $AZURE_RESOURCE_GROUP
+              KUBECTL_COMMAND: patch
+              KUBECTL_ARGUMENTS: 'deployment $KUBE_DEPLOYMENT_NAME --type=strategic -p {"spec":{"template":{"spec":{"containers":[{"name":"$KUBE_DEPLOYMENT_NAME","image":"$IMAGE_NAME"}]}}}} --namespace $KUBE_NAMESPACE'
+              AZURE_LOGIN_NON_INTERACTIVE: 'true'
+        size: 2x
+    - step: &run-migrations
+        name: Run migrations
+        runs-on:
+          - "self.hosted"
+          - "linux"
+        script:
+          - source set-tag.sh
+          - IMAGE_NAME=$BASE_IMAGE_NAME:${IMAGE_TAG}
+          - docker load --input "${IMAGE_NAME}.tar"
+          - docker run $IMAGE_NAME doppler run --token="${DOPPLER_TOKEN}" -- npm run migrate:latest
+        services:
+          - docker
+        size: 2x
+pipelines:
+  branches:
+    development:
+      - step: *set-non-prod-tag
+      - stage:
+          name: Build, Test, Deploy
+          deployment: development
+          steps:
+            - step: *build-and-push-image
+            - step: *run-migrations
+            - step: *deploy-image
+    staging:
+      - step: *set-non-prod-tag
+      - stage:
+          name: Build, Test, Deploy
+          deployment: staging
+          steps:
+            - step: *build-and-push-image
+            - step: *run-migrations
+            - step: *deploy-image
+  tags:
+    release-v*:
+      - step: *set-prod-tag
+      - stage:
+          name: Build, Test, Deploy
+          deployment: production
+          steps:
+            - step: *build-and-push-image
+            - step: *deploy-image

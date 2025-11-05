@@ -1,0 +1,8 @@
+{
+  "signatureVersion": "v1",
+  "signedBy": "user-001",
+  "timestamp": "2025-07-12T21:30:00Z",
+  "fileHash": "abc1234567890abcdef1234567890abcd",
+  "algorithm": "SHA256",
+  "comment": "Generated for testing upload with signature"
+}
